@@ -12,7 +12,9 @@ def make_handler(controller):
         def __init__(self,*a,**kw): super().__init__(*a,directory=str(ROOT),**kw)
         def reply(self,obj,code=200):
             data=json.dumps(obj,allow_nan=False).encode(); self.send_response(code)
-            self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data)
+            self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data)
+        def end_headers(self):
+            self.send_header('Cache-Control','no-store'); super().end_headers()
         def do_GET(self):
             path=urlsplit(self.path).path
             if path=='/status':

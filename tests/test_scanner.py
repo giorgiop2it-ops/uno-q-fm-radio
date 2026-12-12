@@ -35,4 +35,23 @@ class ScanTest(unittest.TestCase):
         c.stop();self.finish(c)
     def test_manual(self):
         t,r,c=self.make();self.assertEqual(c.tune(100600)['frequency_hz'],100600000);self.assertEqual(c.volume(55)['volume'],55)
+    def test_weak_channels_are_retained(self):
+        t,r,c=self.make();c.start(threshold=30,step=200);self.finish(c)
+        s=c.snapshot();self.assertEqual(len(s['results']),s['done']);self.assertTrue(all(not x['match'] for x in s['results']))
+    def test_stop_does_not_wait_for_settle(self):
+        t,r,c=self.make(10);c.start();deadline=time.monotonic()+2
+        while c.snapshot()['frequency'] is None and time.monotonic()<deadline:time.sleep(.001)
+        self.assertIsNotNone(c.snapshot()['frequency'])
+        try:
+            with self.assertRaises(ValueError):c.tune(99900)
+        finally:c.stop()
+        c.worker.join(1);self.assertFalse(c.worker.is_alive());self.assertEqual((t.f,t.v),(104700,80))
+    def test_control_response_and_shared_cache(self):
+        class Counting(FakeTuner):
+            reads=0
+            def status(self):self.reads+=1;return super().status()
+            def control(self,**kw):super().control(**kw);return {'status':FakeTuner.status(self)}
+        t=Counting();c=Controller(t,FakeRDS());c.read();c.read();self.assertEqual(t.reads,1)
+        self.assertEqual(c.tune(99900)['frequency_hz'],99900000);self.assertEqual(t.reads,1)
+        c.read();self.assertEqual(t.reads,1)
 if __name__=='__main__':unittest.main()
