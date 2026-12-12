@@ -1,13 +1,21 @@
 import socket, hashlib, threading, time, re
 class RDS:
-    def __init__(self):
-        self.lock=threading.RLock(); self.freq=None; self.connected=False; self.reset(); threading.Thread(target=self.run,daemon=True).start()
+    def __init__(self,autostart=True):
+        self.lock=threading.RLock(); self.freq=None; self.connected=False; self.paused=False; self.reset()
+        if autostart: threading.Thread(target=self.run,daemon=True).start()
     def reset(self,freq=None):
         with self.lock:
-            self.freq=freq; self.pi=''; self.ps={}; self.rt={}; self.ab=None; self.pty=None; self.tp=False; self.ta=None; self.last=0; self.ignore=time.monotonic()+1
+            self.freq=freq; self.pi=''; self.ps={}; self.rt={}; self.ab=None; self.pty=None; self.tp=False; self.ta=None; self.last=0; self.ignore=time.monotonic()+1.5
+    def set_frequency(self,freq,force=False):
+        with self.lock:
+            if force or freq!=self.freq: self.reset(freq)
+    def suspend(self,value):
+        with self.lock:
+            self.paused=value
+            self.reset(self.freq)
     def feed(self,line):
         with self.lock:
-            if time.monotonic()<self.ignore:return
+            if self.paused or time.monotonic()<self.ignore:return
             if re.fullmatch(r'P[0-9A-Fa-f]{4}',line):
                 pi=line[1:].upper()
                 if self.pi and self.pi!=pi:
@@ -26,7 +34,7 @@ class RDS:
                 if not e&48 and (v or not e&12):self.rt[b&15]=(b'' if v else c.to_bytes(2,'big'))+d.to_bytes(2,'big')
     def snapshot(self):
         with self.lock:
-            fresh=time.monotonic()-self.last<8
+            fresh=not self.paused and time.monotonic()-self.last<8
             raw=b''
             for i in range(16):
                 if i not in self.rt:break
